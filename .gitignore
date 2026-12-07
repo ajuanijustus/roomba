@@ -1,0 +1,4 @@
+firmware/wifi_secrets.py
+calibration.json
+.DS_Store
+__pycache__/

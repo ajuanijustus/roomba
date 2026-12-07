@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Roomba controller</title>
+<link rel="icon" href="data:,">
+<style>
+  /* same colours as ajuanijustus.com: dark background, off-white text, red used small */
+  :root { --bg: #121212; --panel: #1c1c1c; --line: #333; --text: #E0E0E0; --muted: #969696; --red: #B30000; }
+  body {
+    font-family: "Google Sans", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; margin: 0; padding: 10px 0 30px;
+    user-select: none; -webkit-user-select: none;
+  }
+  h2 { margin: 10px 0 2px; font-size: 1.4rem; }
+  h2::before { content: ""; display: block; width: 32px; height: 3px; background: var(--red); margin: 0 auto 8px; }
+  .status { font-size: 0.85rem; color: var(--text); min-height: 1em; }
+  .status.err { color: #ff5252; }
+  .stats { font-size: 0.72rem; color: var(--muted); margin: 3px 0 12px; min-height: 1em; }
+  .banner {
+    display: none; width: 300px; max-width: 94vw; box-sizing: border-box; margin-bottom: 12px;
+    border-left: 3px solid var(--red); background: var(--panel); padding: 8px 12px; font-size: 0.8rem;
+  }
+  .banner.show { display: block; }
+  .sticks { display: flex; gap: 30px; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .stick {
+    position: relative; width: 170px; height: 170px; border-radius: 50%;
+    background: var(--panel); border: 2px solid var(--line); touch-action: none;
+  }
+  .stick.spin { height: 76px; border-radius: 38px; }
+  .stick span {
+    position: absolute; left: 0; right: 0; bottom: -20px;
+    text-align: center; font-size: 0.7rem; color: var(--muted);
+  }
+  .knob {
+    position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px;
+    border-radius: 50%; background: var(--text); box-sizing: border-box; pointer-events: none;
+  }
+  .stick.held .knob { background: var(--red); }
+  button {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; font-size: 0.8rem; font-weight: 500; cursor: pointer; padding: 8px 12px;
+    touch-action: manipulation;
+  }
+  button.on, button.active { border-color: var(--red); color: #fff; background: #2C0A0A; }
+  .stop-btn { background: var(--red); border-color: var(--red); color: #fff; width: 300px; max-width: 94vw; height: 55px; font-size: 1rem; font-weight: bold; margin-bottom: 14px; touch-action: none; }
+  .box {
+    width: 300px; max-width: 94vw; background: var(--panel); padding: 10px 14px; box-sizing: border-box;
+    border-radius: 10px; margin-bottom: 12px; font-size: 0.8rem;
+  }
+  .box > label { display: block; text-align: center; }
+  input[type=range] { width: 100%; margin-top: 6px; accent-color: var(--red); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+  .box .row { margin: 8px 0 0; }
+  .wheel { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--muted); font-size: 0.72rem; }
+  .wheel span { width: 70px; }
+  .bar { position: relative; flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--text); }
+  .keys { font-size: 0.72rem; color: var(--muted); margin: 0 10px 14px; text-align: center; line-height: 1.5; }
+  details { width: 300px; max-width: 94vw; background: var(--panel); border-radius: 10px; padding: 10px 14px; box-sizing: border-box; margin-bottom: 12px; }
+  summary { cursor: pointer; font-weight: 500; font-size: 0.85rem; }
+  .help { font-size: 0.75rem; color: var(--muted); line-height: 1.45; }
+  .help b { color: var(--text); }
+  .motor { border-top: 1px solid var(--line); padding: 10px 0; font-size: 0.8rem; }
+  .motor b { display: block; margin-bottom: 6px; }
+  .motor label { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; }
+  input[type=number], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; width: 80px; font: inherit; font-size: 0.8rem;
+  }
+  select { width: 130px; }
+  .wide { width: 100%; margin-top: 8px; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+  <h2>Roomba</h2>
+  <div class="status err" id="status">Connecting...</div>
+  <div class="stats" id="stats"></div>
+
+  <div class="banner" id="restartNote">
+    The robot restarted while you were connected. If nobody switched it off, the batteries are probably running low.
+    <div class="row"><button id="restartOk">OK</button></div>
+  </div>
+  <div class="banner" id="watchNote">
+    Someone else is driving. You can still press Stop.
+    <div class="row"><button id="takeBtn">Take control</button></div>
+  </div>
+
+  <div class="sticks">
+    <div class="stick" id="moveStick"><div class="knob"></div><span>move</span></div>
+    <div class="stick spin" id="spinStick"><div class="knob"></div><span>spin</span></div>
+  </div>
+
+  <button class="stop-btn" id="stopBtn">Stop</button>
+
+  <div class="box">
+    <label>Max speed: <span id="spdVal">70</span>%</label>
+    <input type="range" id="spd" min="20" max="100" value="70">
+  </div>
+
+  <div class="row">
+    <button id="slowBtn">Precision: off</button>
+    <button id="flipBtn">Flipped: off</button>
+    <button id="fullBtn">Fullscreen</button>
+  </div>
+
+  <div class="box">
+    <label>Nudge (one small step)</label>
+    <div class="row" id="nudges">
+      <button data-n="0 1 0">&#8592;</button>
+      <button data-n="1 0 0">&#8593;</button>
+      <button data-n="-1 0 0">&#8595;</button>
+      <button data-n="0 -1 0">&#8594;</button>
+      <button data-n="0 0 1">&#8634;</button>
+      <button data-n="0 0 -1">&#8635;</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <label>Wheels</label>
+    <div id="wheels"></div>
+  </div>
+
+  <div class="box">
+    <label>Drift trim: <span id="trimVal">0</span></label>
+    <input type="range" id="trim" min="-30" max="30" value="0">
+    <div class="help">If it curves when you drive straight, slide this the other way until it doesn't.</div>
+  </div>
+
+  <div class="box">
+    <label>Recorded move: <span id="recInfo">none</span></label>
+    <div class="row">
+      <button id="recBtn">Record</button>
+      <button id="playBtn">Play</button>
+    </div>
+  </div>
+
+  <div class="keys">Keyboard: W A S D move &middot; Q E spin &middot; arrow keys nudge &middot; hold Shift for precision &middot; Space stop<br>A gamepad works too if the browser allows it (left stick move, right stick spin)</div>
+
+  <details id="calBox">
+    <summary>Wheel calibration</summary>
+    <p class="help">
+      Do this once, with the robot on the floor.<br>
+      1. Hold <b>Test</b> on a motor. Pick which wheel moved.<br>
+      2. That wheel must push the robot <b>counter-clockwise</b> (seen from above). If it goes clockwise, tick Reverse and test again.<br>
+      3. Hold <b>Find</b> and let go the moment the wheel starts to turn. Do it for both directions.<br>
+      4. If the robot curves when driving straight, lower the gain of the wheel that is too fast.<br>
+      5. Save.
+    </p>
+    <label class="help">PWM mode
+      <select id="decay">
+        <option value="slow">drive/brake (smoother)</option>
+        <option value="fast">drive/coast (old)</option>
+      </select>
+    </label>
+    <div id="motors"></div>
+    <button class="wide on" id="saveBtn">Save to robot</button>
+    <div class="row">
+      <button id="exportBtn">Export to file</button>
+      <button id="importBtn">Import from file</button>
+      <input type="file" id="importFile" accept=".json">
+    </div>
+  </details>
+
+  <details>
+    <summary>Robot</summary>
+    <p class="help" id="robotInfo"></p>
+    <div id="uploadBox">
+      <p class="help">Update the firmware over Wi-Fi: pick the files from the <b>firmware</b> folder (any of main.py, config.py, drive.py, motors.py, server.py, index.html), then restart.</p>
+      <div class="row">
+        <button id="uploadBtn">Upload files</button>
+        <input type="file" id="uploadFile" multiple accept=".py,.html">
+        <button id="rebootBtn">Restart robot</button>
+      </div>
+    </div>
+  </details>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const SPIN_GAIN = 0.7;    // spinning at full power is too twitchy to aim with
+  const DEADZONE = 0.08;
+  const KNOB = 30;          // knob radius in px
+  const NUDGE_SPEED = 0.5, NUDGE_MS = 150;
+  const MAX_REC = 1200;     // 60 seconds at 20 ticks a second
+
+  let ws = null, flipped = false, precise = false, wasMoving = false;
+  let driving = true;       // false when another page has control
+  let lastUp = null;        // robot uptime last time we heard from it
+  let hold = null;          // timer while a calibration button is held
+  let rec = null, play = null, playAt = 0;
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem('move') || '[]'); } catch (e) {}
+
+  function setStatus(t, err) { $('status').innerText = t; $('status').className = err ? 'status err' : 'status'; }
+  function send(msg) { if (ws && ws.readyState === 1) ws.send(msg); }
+  function buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+  // ---------- settings that survive a reload ----------
+  function remember(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  if (recall('spd')) $('spd').value = recall('spd');
+  $('spdVal').innerText = $('spd').value;
+  $('spd').addEventListener('input', () => { $('spdVal').innerText = $('spd').value; remember('spd', $('spd').value); });
+  function showPrecise(on) {
+    precise = on;
+    $('slowBtn').classList.toggle('on', on);
+    $('slowBtn').innerText = 'Precision: ' + (on ? 'on' : 'off');
+    remember('precise', on ? 1 : 0);
+  }
+  showPrecise(recall('precise') === '1');
+  $('slowBtn').addEventListener('click', () => showPrecise(!precise));
+
+  // ---------- connection ----------
+  function connect() {
+    ws = new WebSocket('ws://' + location.host + '/ws');
+    ws.onopen = () => setStatus('Connected');
+    ws.onclose = () => {
+      if ($('status').innerText !== 'Robot not reachable') buzz([80, 60, 80]);
+      setStatus('Robot not reachable', true);
+      $('stats').innerText = '';
+      setTimeout(connect, 1000);
+    };
+    ws.onmessage = e => {
+      const t = e.data;
+      if (t[0] === 't') onTelemetry(t.split(' '));
+      else if (t[0] === 'p') ping = Math.round(performance.now() - parseFloat(t.slice(2)));
+      else if (t[0] === 'h') onHello(JSON.parse(t.slice(2)));
+      else if (t === 'saved') setStatus('Calibration saved');
+      else if (t.startsWith('err')) setStatus('Robot said: ' + t.slice(4), true);
+    };
+  }
+
+  function onHello(h) {
+    // Uptime went backwards = the board rebooted while this page was open
+    if (lastUp !== null && h.up < lastUp) $('restartNote').classList.add('show');
+    lastUp = h.up;
+    showFlip(h.flipped);
+    buildCal(h);
+    $('trim').value = Math.round(h.cal.trim * 100);
+    $('trimVal').innerText = $('trim').value;
+    $('robotInfo').innerText = 'Last start: ' + h.reset;
+    $('uploadBox').style.display = h.upload ? '' : 'none';
+    $('wheels').innerHTML = h.names.map(n =>
+      '<div class="wheel"><span>' + n + '</span><div class="bar"><i></i></div></div>').join('');
+  }
+  $('restartOk').addEventListener('click', () => $('restartNote').classList.remove('show'));
+
+  let ping = null;
+  setInterval(() => send('p ' + performance.now()), 1000);
+
+  function onTelemetry(p) {
+    // t w0 w1 w2 uptime temp freeKB driving pages
+    document.querySelectorAll('.bar i').forEach((bar, i) => {
+      const v = Math.max(-1, Math.min(1, parseFloat(p[i + 1])));
+      bar.style.left = (v < 0 ? 50 + v * 50 : 50) + '%';
+      bar.style.width = Math.abs(v) * 50 + '%';
+    });
+    lastUp = +p[4];
+    const up = lastUp < 60 ? lastUp + 's' : lastUp < 3600 ? Math.floor(lastUp / 60) + 'm' : (lastUp / 3600).toFixed(1) + 'h';
+    const bits = [];
+    if (ping !== null) bits.push('ping ' + ping + ' ms');
+    bits.push('up ' + up);
+    if (+p[5] >= 0) bits.push(p[5] + '°C');
+    if (+p[8] > 1) bits.push(p[8] + ' pages open');
+    $('stats').innerText = bits.join(' · ');
+    driving = p[7] === '1';
+    $('watchNote').classList.toggle('show', !driving);
+  }
+  $('takeBtn').addEventListener('click', () => send('k'));
+
+  function showFlip(on) {
+    flipped = on;
+    $('flipBtn').classList.toggle('on', on);
+    $('flipBtn').innerText = 'Flipped: ' + (on ? 'on' : 'off');
+  }
+  $('flipBtn').addEventListener('click', () => { showFlip(!flipped); send('f ' + (flipped ? 1 : 0)); });
+
+  $('fullBtn').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+  if (!document.documentElement.requestFullscreen) $('fullBtn').style.display = 'none';
+
+  // ---------- sticks ----------
+  const move = {x: 0, y: 0}, spin = {x: 0, y: 0};
+
+  function makeStick(el, out, sideways) {
+    const knob = el.querySelector('.knob');
+    let id = null;
+    function set(e) {
+      const r = el.getBoundingClientRect();
+      const rx = r.width / 2 - KNOB, ry = r.height / 2 - KNOB;
+      let x = (e.clientX - r.left - r.width / 2) / rx;
+      let y = sideways ? 0 : (e.clientY - r.top - r.height / 2) / ry;
+      const m = Math.hypot(x, y);
+      if (m > 1) { x /= m; y /= m; }
+      out.x = x; out.y = -y;
+      knob.style.transform = 'translate(' + (x * rx) + 'px,' + (y * ry) + 'px)';
+    }
+    function release(e) {
+      if (e.pointerId !== id) return;
+      id = null; out.x = 0; out.y = 0;
+      knob.style.transform = '';
+      el.classList.remove('held');
+    }
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      play = null;              // touching a stick cancels a replay
+      id = e.pointerId; el.setPointerCapture(id); el.classList.add('held'); set(e);
+    });
+    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, release));
+  }
+  makeStick($('moveStick'), move, false);
+  makeStick($('spinStick'), spin, true);
+
+  // Dead zone in the middle, then a curve so small stick movements give small speeds
+  function curve(v) {
+    const a = Math.abs(v);
+    if (a < DEADZONE) return 0;
+    const t = Math.min(1, (a - DEADZONE) / (1 - DEADZONE));
+    return 0.4 * t + 0.6 * t * t;
+  }
+
+  // ---------- nudge ----------
+  function nudge(dir) {
+    const k = dir.endsWith(' 0') ? NUDGE_SPEED : NUDGE_SPEED * SPIN_GAIN;
+    send('n ' + dir.split(' ').map(v => (v * k).toFixed(2)).join(' ') + ' ' + NUDGE_MS);
+  }
+  document.querySelectorAll('#nudges button').forEach(b => b.addEventListener('click', () => nudge(b.dataset.n)));
+
+  // ---------- keyboard ----------
+  const keys = {};
+  const ARROWS = {arrowup: '1 0 0', arrowdown: '-1 0 0', arrowleft: '0 1 0', arrowright: '0 -1 0'};
+  document.addEventListener('keydown', e => {
+    if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); stopNow(); return; }
+    if (ARROWS[k]) { e.preventDefault(); nudge(ARROWS[k]); return; }
+    keys[k] = true;
+  });
+  document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+  // ---------- 20x a second: work out what to ask the robot for ----------
+  function tick() {
+    if (hold) return;   // calibration button is in charge
+
+    // stick: x is right, y is up.  robot: forward, left, spin counter-clockwise
+    let m = Math.hypot(move.x, move.y), k = m > 0 ? curve(m) / m : 0;
+    let f = move.y * k, l = -move.x * k;
+    let s = -Math.sign(spin.x) * curve(spin.x);
+
+    const kf = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), kl = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+    if (kf || kl) { const n = Math.hypot(kf, kl); f = kf / n; l = kl / n; }
+    if (keys.q) s = 1;
+    if (keys.e) s = -1;
+
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) {
+      if (!p || p.axes.length < 3) continue;
+      m = Math.hypot(p.axes[0], p.axes[1]);
+      if (m > DEADZONE) { k = curve(Math.min(1, m)) / m; f = -p.axes[1] * k; l = -p.axes[0] * k; }
+      if (Math.abs(p.axes[2]) > DEADZONE) s = -Math.sign(p.axes[2]) * curve(p.axes[2]);
+      break;
+    }
+
+    const scale = $('spd').value / 100 * ((precise || keys.shift) ? 0.4 : 1);
+    f *= scale; l *= scale; s *= scale * SPIN_GAIN;
+
+    if (play) {
+      // replaying: the recording drives, unless you grab the controls
+      if (f || l || s || playAt >= play.length) stopPlay();
+      else [f, l, s] = play[playAt++];
+    }
+    if (rec) {
+      rec.push([+f.toFixed(3), +l.toFixed(3), +s.toFixed(3)]);
+      $('recInfo').innerText = 'recording ' + (rec.length / 20).toFixed(1) + 's';
+      if (rec.length >= MAX_REC) stopRec();
+    }
+
+    const moving = f !== 0 || l !== 0 || s !== 0;
+    if (driving && (moving || wasMoving)) send('d ' + f.toFixed(3) + ' ' + l.toFixed(3) + ' ' + s.toFixed(3));
+    wasMoving = moving;
+  }
+  setInterval(tick, 50);
+
+  function stopNow() {
+    for (const k in keys) keys[k] = false;
+    if (hold) { clearInterval(hold); hold = null; }
+    if (play) stopPlay();
+    send('x');
+    buzz(40);
+  }
+  $('stopBtn').addEventListener('pointerdown', e => { e.preventDefault(); stopNow(); });
+  window.addEventListener('blur', stopNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopNow(); });
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- drift trim ----------
+  $('trim').addEventListener('input', () => { $('trimVal').innerText = $('trim').value; send('m ' + $('trim').value / 100 + ' 0'); });
+  $('trim').addEventListener('change', () => send('m ' + $('trim').value / 100 + ' 1'));
+
+  // ---------- record and replay ----------
+  // No sensors on the robot, so a replay is only roughly the same path. Good enough for a routine.
+  function showSaved() { $('recInfo').innerText = saved.length ? (saved.length / 20).toFixed(1) + 's saved' : 'none'; }
+  function stopRec() {
+    // drop the standing-still bit at the start and end
+    while (rec.length && !rec[0].some(v => v)) rec.shift();
+    while (rec.length && !rec[rec.length - 1].some(v => v)) rec.pop();
+    saved = rec; rec = null;
+    remember('move', JSON.stringify(saved));
+    $('recBtn').classList.remove('on'); $('recBtn').innerText = 'Record';
+    showSaved();
+  }
+  function stopPlay() {
+    play = null;
+    $('playBtn').classList.remove('on'); $('playBtn').innerText = 'Play';
+  }
+  $('recBtn').addEventListener('click', () => {
+    if (rec) { stopRec(); return; }
+    stopPlay();
+    rec = [];
+    $('recBtn').classList.add('on'); $('recBtn').innerText = 'Stop recording';
+  });
+  $('playBtn').addEventListener('click', () => {
+    if (play) { stopPlay(); return; }
+    if (rec || !saved.length) return;
+    play = saved; playAt = 0;
+    $('playBtn').classList.add('on'); $('playBtn').innerText = 'Stop replay';
+  });
+  showSaved();
+
+  // ---------- calibration ----------
+  const LETTERS = ['A', 'B', 'C'];
+
+  function buildCal(h) {
+    const box = $('motors');
+    box.innerHTML = '';
+    h.cal.motors.forEach((m, i) => {
+      const d = document.createElement('div');
+      d.className = 'motor';
+      d.innerHTML =
+        '<b>Motor ' + LETTERS[i] + ' (pins ' + h.pins[i].join(', ') + ')</b>' +
+        '<label>Wheel <select class="wheelsel">' +
+          h.names.map((n, j) => '<option value="' + j + '">' + n + '</option>').join('') + '</select></label>' +
+        '<label>Reverse <input type="checkbox" class="rev"></label>' +
+        '<label>Start duty, forward <input type="number" class="minf" min="0" max="0.9" step="0.01"></label>' +
+        '<label>Start duty, reverse <input type="number" class="minr" min="0" max="0.9" step="0.01"></label>' +
+        '<label>Gain <input type="number" class="gain" min="0.5" max="1" step="0.01"></label>' +
+        '<div class="row">' +
+          '<button data-do="test">Test</button>' +
+          '<button data-do="minf">Find fwd</button>' +
+          '<button data-do="minr">Find rev</button>' +
+        '</div>';
+      d.querySelectorAll('button').forEach(b => holdButton(b, d, i));
+      box.appendChild(d);
+    });
+    fillCal(h.cal);
+  }
+
+  function fillCal(cal) {
+    $('decay').value = cal.decay;
+    document.querySelectorAll('.motor').forEach((d, i) => {
+      const m = cal.motors[i];
+      d.querySelector('.wheelsel').value = m.wheel;
+      d.querySelector('.rev').checked = m.pol < 0;
+      d.querySelector('.minf').value = m.min_f;
+      d.querySelector('.minr').value = m.min_r;
+      d.querySelector('.gain').value = m.gain;
+    });
+  }
+
+  function readCal() {
+    const cal = {decay: $('decay').value, trim: $('trim').value / 100, motors: []};
+    document.querySelectorAll('.motor').forEach(d => cal.motors.push({
+      wheel: +d.querySelector('.wheelsel').value,
+      pol: d.querySelector('.rev').checked ? -1 : 1,
+      min_f: +d.querySelector('.minf').value,
+      min_r: +d.querySelector('.minr').value,
+      gain: +d.querySelector('.gain').value,
+    }));
+    return cal;
+  }
+
+  // Test: run the wheel at 50% while held.
+  // Find: creep the duty up while held, and keep the number where you let go.
+  function holdButton(btn, row, ch) {
+    const what = btn.dataset.do;
+    btn.style.touchAction = 'none';
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
+      if (hold) clearInterval(hold);
+      const pol = row.querySelector('.rev').checked ? -1 : 1;
+      const dir = what === 'minr' ? -1 : 1;
+      let duty = what === 'test' ? 0.5 : 0.08;
+      btn.classList.add('active');
+      hold = setInterval(() => {
+        if (what !== 'test') {
+          duty = Math.min(0.9, duty + 0.01);
+          row.querySelector('.' + what).value = duty.toFixed(2);
+        }
+        send('r ' + ch + ' ' + (dir * pol * duty).toFixed(3));
+      }, 100);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, () => {
+      if (!btn.classList.contains('active')) return;
+      btn.classList.remove('active');
+      clearInterval(hold); hold = null;
+      send('x');
+    }));
+  }
+
+  $('saveBtn').addEventListener('click', () => send('c ' + JSON.stringify(readCal())));
+
+  $('exportBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(readCal(), null, 2)], {type: 'application/json'}));
+    a.download = 'calibration.json';
+    a.click();
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async e => {
+    try {
+      const cal = JSON.parse(await e.target.files[0].text());
+      fillCal(cal);
+      $('trim').value = Math.round((cal.trim || 0) * 100); $('trimVal').innerText = $('trim').value;
+      setStatus('Loaded. Press Save to send it to the robot');
+    } catch (err) { setStatus('That file is not a calibration', true); }
+    e.target.value = '';
+  });
+
+  // ---------- firmware upload ----------
+  $('uploadBtn').addEventListener('click', () => $('uploadFile').click());
+  $('uploadFile').addEventListener('change', async e => {
+    stopNow();
+    let done = 0;
+    for (const file of e.target.files) {
+      const name = file.name === 'index.html' ? 'www/index.html' : file.name;
+      setStatus('Uploading ' + file.name + '...');
+      try {
+        const r = await fetch('/upload?name=' + name, {method: 'POST', body: file});
+        if (!r.ok) throw 0;
+        done++;
+      } catch (err) { setStatus('Could not upload ' + file.name, true); e.target.value = ''; return; }
+    }
+    setStatus(done + ' file' + (done === 1 ? '' : 's') + ' uploaded. Restart the robot to use them');
+    e.target.value = '';
+  });
+  $('rebootBtn').addEventListener('click', () => { if (confirm('Restart the robot?')) send('b'); });
+
+  connect();
+</script>
+</body>
+</html>
