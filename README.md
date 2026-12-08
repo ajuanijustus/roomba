@@ -33,9 +33,9 @@ There are no encoders or sensors on it. Everything is open loop, so it's as accu
 The robot as built is not exactly what's in `cad/`. The files are the design we started from; the real one has had parts left off and changed along the way.
 
 <p>
-  <img src="docs/media/top.jpg" width="32%" alt="From above">
-  <img src="docs/media/underside.jpg" width="32%" alt="Underneath, with the battery holder">
-  <img src="docs/media/side.jpg" width="32%" alt="From the side">
+  <img src="docs/media/top.jpg" height="225" alt="From above">
+  <img src="docs/media/underside.jpg" height="225" alt="Underneath, with the battery holder">
+  <img src="docs/media/side.jpg" height="225" alt="From the side">
 </p>
 
 ## Wiring
