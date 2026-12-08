@@ -55,8 +55,9 @@ except ImportError:
 PORT = 80
 
 # AP mode only: answer every DNS lookup with the robot's own address, so phones pop the
-# controller page up by themselves when they join the Wi-Fi. Turn off if it gets in the way.
-CAPTIVE_PORTAL = True
+# controller page up by themselves when they join the Wi-Fi. Off by default, because that
+# pop-up is a cut-down browser. Open http://192.168.4.1 in a real one instead.
+CAPTIVE_PORTAL = False
 DNS_PORT = 53
 
 # Lets the page upload new firmware files over Wi-Fi (no USB cable). Anyone on the robot's

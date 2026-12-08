@@ -2,7 +2,7 @@
 
 A small three-wheeled omni robot you drive from your phone. It's not a vacuum, it just looks like one.
 
-The ESP32 on board makes its own Wi-Fi network and serves a controller page, so there's no app to install. Join the network, the page opens, drive.
+The ESP32 on board makes its own Wi-Fi network and serves a controller page, so there's no app to install. Join the network, open the page, drive.
 
 <!-- hero clip goes here once it's filmed: docs/media/drive.gif -->
 
@@ -76,7 +76,7 @@ mpremote connect /dev/cu.usbmodem2101 cp -r . :
 mpremote connect /dev/cu.usbmodem2101 reset
 ```
 
-Then join the Wi-Fi network you named. Most phones open the controller by themselves. If yours doesn't, go to `http://192.168.4.1`.
+Then join the Wi-Fi network you named and open `http://192.168.4.1` in your browser.
 
 If nothing happens, open the REPL and press Ctrl-D to see what the board says when it boots:
 
