@@ -3,9 +3,10 @@ import json
 # ==========================================
 # 1. PINS & GEOMETRY
 # ==========================================
-# Motor channels, in wiring order:
-#   A (4, 5) and B (6, 7) -> Driver 1 (TC78H653FTG)
-#   C (8, 9)              -> Driver 2 (MX1616H)
+# Motor channels, in wiring order. Both driver boards are TC1508A:
+#   A (4, 5) -> driver 1, IN1A / IN1B
+#   B (6, 7) -> driver 1, IN2A / IN2B
+#   C (8, 9) -> driver 2, IN1A / IN1B
 MOTOR_PINS = ((4, 5), (6, 7), (8, 9))
 PWM_FREQ = 1000
 

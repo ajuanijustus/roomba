@@ -4,7 +4,9 @@ A small three-wheeled omni robot you drive from your phone. It's not a vacuum, i
 
 The ESP32 on board makes its own Wi-Fi network and serves a controller page, so there's no app to install. Join the network, open the page, drive.
 
-<!-- hero clip goes here once it's filmed: docs/media/drive.gif -->
+![The robot](docs/media/hero.jpg)
+
+<!-- driving clip goes here once it's filmed: docs/media/drive.gif -->
 
 ## What it can do
 
@@ -21,8 +23,7 @@ The ESP32 on board makes its own Wi-Fi network and serves a controller page, so 
 | ESP32-S3 board | running MicroPython (tested on v1.29) |
 | 3x TT gear motor | the yellow ones |
 | 3x omni wheel | double row |
-| TC78H653FTG motor driver | runs two of the motors |
-| MX1616H motor driver | runs the third |
+| 2x TC1508A motor driver board | two motors on the first, the third motor on the second |
 | 4x AA battery holder | |
 | Kill switch | this is the "front" of the robot |
 | Printed shell | files are in `cad/` |
@@ -31,13 +32,27 @@ There are no encoders or sensors on it. Everything is open loop, so it's as accu
 
 The robot as built is not exactly what's in `cad/`. The files are the design we started from; the real one has had parts left off and changed along the way.
 
+<p>
+  <img src="docs/media/top.jpg" width="32%" alt="From above">
+  <img src="docs/media/underside.jpg" width="32%" alt="Underneath, with the battery holder">
+  <img src="docs/media/side.jpg" width="32%" alt="From the side">
+</p>
+
 ## Wiring
 
-| Motor | ESP32 pins | Driver |
-| --- | --- | --- |
-| A | GPIO 4, 5 | TC78H653FTG |
-| B | GPIO 6, 7 | TC78H653FTG |
-| C | GPIO 8, 9 | MX1616H |
+![Wiring diagram](docs/media/wiring.svg)
+
+| Motor | ESP32 pins | Driver pins | Motor output |
+| --- | --- | --- | --- |
+| A | GPIO 4, 5 | driver 1, IN1A and IN1B | driver 1, MOTOR1 |
+| B | GPIO 6, 7 | driver 1, IN2A and IN2B | driver 1, MOTOR2 |
+| C | GPIO 8, 9 | driver 2, IN1A and IN1B | driver 2, MOTOR1 |
+
+The battery goes through the kill switch to VBAT+ on both drivers. Every GND (ESP32, both drivers, battery) is joined together. The second half of driver 2 isn't used.
+
+![The electronics under the lid](docs/media/electronics.jpg)
+
+It's all on mini breadboards under the lid: the ESP32 on the right, the two drivers on the left.
 
 The wheels sit 120 degrees apart. Looking down on the robot with the kill switch at the front, there's one wheel front-left, one front-right and one at the back.
 
@@ -95,6 +110,8 @@ Put the robot on the floor, open **Wheel calibration** on the page, and for each
 3. Hold **Find fwd** and let go the moment the wheel starts turning. Same for **Find rev**.
 4. Press **Save to robot**.
 
+<img src="docs/media/calibration.gif" width="300" alt="Calibrating one motor">
+
 If it still curves when you drive straight, use the **Drift trim** slider on the main page. If one wheel is clearly faster than the others, turn its gain down instead.
 
 The settings are stored on the board, so you only redo this if you change a motor. **Export to file** keeps a copy on your phone or laptop.
@@ -108,6 +125,14 @@ The settings are stored on the board, so you only redo this if you change a moto
 - **Flipped** when it's upside down.
 - **Nudge** arrows move one small step at a time.
 - **Record** then **Play** repeats a move. With no sensors it only roughly follows the same path, so treat it as a party trick.
+
+<p>
+  <img src="docs/media/controller.png" width="32%" alt="The controller page">
+  <img src="docs/media/flipped.gif" width="32%" alt="Flipped mode swaps the wheels over">
+  <img src="docs/media/nudge.gif" width="32%" alt="Nudging one step at a time">
+</p>
+
+The page, Flipped mode and Nudge. The clips are screen recordings of the page at phone size.
 
 It's nicer in landscape, with one thumb on each stick. Max speed and precision are remembered between visits.
 
